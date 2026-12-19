@@ -1,0 +1,31 @@
+name: 検証
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.24.0
+      - name: 設定・構文・Markdown
+        run: |
+          docker compose config --quiet
+          python3 scripts/verify.py --static
+          npx --yes markdownlint-cli2@0.24.2 README.md
+      - name: 起動と再起動後の公開フィード・キャッシュ検証
+        run: |
+          docker compose up -d --wait --wait-timeout 120
+          python3 scripts/verify.py --restart
+      - name: 終了処理
+        if: always()
+        run: docker compose down --volumes
