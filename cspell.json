@@ -1,0 +1,28 @@
+{
+  "version": "0.2",
+  "language": "en",
+  "words": [
+    "RSSHub",
+    "rsshub",
+    "DIYgod",
+    "OrbStack",
+    "orbstack",
+    "healthz",
+    "lefthook",
+    "textlint",
+    "yomiyasu",
+    "tqer",
+    "tqer39",
+    "ci-fixture",
+    "maxmemory",
+    "allkeys",
+    "appendonly",
+    "rate-limit",
+    "HIT",
+    "healthcheck"
+  ],
+  "ignoreRegExpList": [
+    "https?://[^\\s)]+",
+    "[a-f0-9]{32,}"
+  ]
+}

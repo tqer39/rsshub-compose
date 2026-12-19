@@ -5,7 +5,7 @@ services:
     image: ghcr.io/diygod/rsshub:2026-12-18@sha256:b968c7810cd91ba72cbf400ceec8b5166b46205e861e79362f25c05c55faf9d8
     restart: unless-stopped
     ports:
-      - "127.0.0.1:1200:1200"
+      - "127.0.0.1:${RSSHUB_PORT:-1200}:1200"
     environment:
       NODE_ENV: production
       CACHE_TYPE: redis

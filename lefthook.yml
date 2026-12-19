@@ -1,0 +1,32 @@
+# mise を有効にしていないシェルからも固定ツールを使う。
+lefthook: mise exec -- lefthook
+pre-commit:
+  parallel: false
+  commands:
+    standards:
+      tags: [lint]
+      run: dev-standards check
+    compose:
+      tags: [lint]
+      run: python3 scripts/verify.py --static
+    python:
+      tags: [lint]
+      run: ruff check scripts tests
+    javascript:
+      tags: [lint]
+      run: node --check tests/fixtures/routes/ci-fixture.mjs
+    actions:
+      tags: [lint]
+      run: actionlint
+    markdown:
+      tags: [lint]
+      run: npx --no-install markdownlint-cli2 README.md 'docs/**/*.md'
+    textlint:
+      tags: [lint]
+      run: npx --no-install textlint README.md 'docs/**/*.md'
+    cspell:
+      tags: [lint]
+      run: npx --no-install cspell --no-progress README.md 'docs/**/*.md'
+    format:
+      tags: [format]
+      run: ruff format --check scripts tests

@@ -1,0 +1,9 @@
+{
+  "filters": {
+    "comments": true
+  },
+  "rules": {
+    "ja-no-space-between-full-width": true,
+    "no-dropping-the-ra": true
+  }
+}

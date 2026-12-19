@@ -11,29 +11,24 @@ permissions:
 jobs:
   validate:
     name: workflow-result
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      COMPOSE_FILE: compose.yaml:compose.ci.yaml
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 24.24.0
-      - name: 設定・構文・Markdown
+          persist-credentials: false
+      - uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
+        with:
+          version: 2026.10.24
+          install: false
+          cache: false
+      - name: Actions と秘密の検査
         run: |
-          docker compose config --quiet
-          python3 scripts/verify.py --static
-          python3 -m unittest discover -s tests -v
-          node --check tests/fixtures/routes/ci-fixture.mjs
-          npx --yes markdownlint-cli2@0.24.2 README.md
-      - name: 起動と再起動後の固定記事・キャッシュ検証
-        run: |
-          docker compose up -d --wait --wait-timeout 120
-          python3 scripts/verify.py --fixture --restart
-      - name: 失敗時の安全な状態診断
-        if: failure()
-        run: python3 scripts/verify.py --diagnose
-      - name: 終了処理
-        if: always()
-        run: docker compose down --volumes
+          mise run security:actions
+          mise run security:secrets
+      - name: 固定ツール・依存・フックの導入
+        run: mise run bootstrap
+      - name: 標準・設定・文書・単体テスト・構文検査
+        run: mise run check
+      - name: 実 RSSHub・Redis・再起動後の固定記事とキャッシュ検証
+        run: mise run verify:ci

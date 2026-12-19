@@ -1,0 +1,61 @@
+[tools]
+node = "24.24.0"
+go = "1.27.5"
+"go:github.com/tqer39/dev-standards/cmd/dev-standards" = "0.4.56"
+lefthook = "2.3.2"
+ruff = "0.17.6"
+actionlint = "1.7.12"
+
+[tasks.up]
+description = "RSSHub と Redis を起動し正常になるまで待つ"
+run = "docker compose up -d --wait --wait-timeout 120"
+
+[tasks.down]
+description = "このプロジェクトだけ停止する（キャッシュは保持）"
+run = "docker compose down"
+
+[tasks.status]
+description = "稼働状態を確認する"
+run = "docker compose ps"
+
+[tasks.logs]
+description = "直近のログを確認する"
+run = "docker compose logs --tail 100"
+
+[tasks."repo:bootstrap"]
+run = ["npm ci", "lefthook install"]
+
+[tasks."repo:lint"]
+run = ["lefthook run pre-commit --all-files --tag lint", "python3 -m unittest discover -s tests -v"]
+
+[tasks."repo:format"]
+run = "ruff format scripts tests"
+
+[tasks."repo:format:check"]
+run = "ruff format --check scripts tests"
+
+[tasks."repo:test"]
+run = "python3 -m unittest discover -s tests -v"
+
+[tasks."repo:build"]
+run = ["python3 -c \"from pathlib import Path; [compile(p.read_text(), str(p), 'exec') for d in ('scripts', 'tests') for p in Path(d).rglob('*.py')]\"", "node --check tests/fixtures/routes/ci-fixture.mjs"]
+
+[tasks."verify:ci"]
+description = "独立プロジェクト・1201 番で実 RSSHub と Redis の起動・再起動を検証する"
+run = "python3 scripts/verify_ci.py"
+
+[tasks.verify]
+description = "公開フィード・キャッシュ・公開範囲を検証する"
+run = "python3 scripts/verify.py"
+
+[tasks.verify-restart]
+description = "このプロジェクトだけ再起動し再検証する"
+run = "python3 scripts/verify.py --restart"
+
+[tasks."security:actions"]
+tools = { "aqua:zizmorcore/zizmor" = "1.32.0" }
+run = "python3 scripts/security_scan.py actions"
+
+[tasks."security:secrets"]
+tools = { "aqua:betterleaks/betterleaks" = "1.10.1" }
+run = "python3 scripts/security_scan.py secrets"
