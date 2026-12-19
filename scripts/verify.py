@@ -4,14 +4,20 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
+import os
 import subprocess
 import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+PORT = os.environ.get("RSSHUB_PORT", "1200")
+if not PORT.isascii() or not PORT.isdecimal() or not 1 <= int(PORT) <= 65535:
+    raise ValueError("RSSHUB_PORT が範囲外")
+PORT = str(int(PORT))
+BASE_URL = "http://127.0.0.1:" + PORT
 HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
@@ -44,13 +50,20 @@ def check_config():
         require("@sha256:" in service["image"], "イメージの digest 固定が必要")
         require(service.get("restart") == "unless-stopped", "再起動ポリシーが不正")
     ports = services["rsshub"].get("ports", [])
-    require(len(ports) == 1 and ports[0].get("host_ip") == "127.0.0.1"
-            and str(ports[0]["published"]) == "1200" and ports[0]["target"] == 1200,
-            "RSSHub の公開範囲が不正")
+    require(
+        len(ports) == 1
+        and ports[0].get("host_ip") == "127.0.0.1"
+        and str(ports[0]["published"]) == PORT
+        and ports[0]["target"] == 1200,
+        "RSSHub の公開範囲が不正",
+    )
     require(not services["redis"].get("ports"), "Redis が公開されている")
     env = services["rsshub"].get("environment", {})
-    require(env.get("CACHE_TYPE") == "redis" and env.get("REDIS_URL") == "redis://redis:6379/",
-            "Redis キャッシュ設定が不正")
+    require(
+        env.get("CACHE_TYPE") == "redis"
+        and env.get("REDIS_URL") == "redis://redis:6379/",
+        "Redis キャッシュ設定が不正",
+    )
     print("設定・構文: OK")
 
 
@@ -59,31 +72,51 @@ def check_runtime():
         cid = compose("ps", "-q", name)
         require(bool(cid), f"{name} が未起動")
         state = json.loads(docker_output("inspect", cid))[0]
-        require(state["State"].get("Health", {}).get("Status") == "healthy", f"{name} が unhealthy")
-        require(state["HostConfig"]["RestartPolicy"]["Name"] == "unless-stopped", "再起動設定不一致")
+        require(
+            state["State"].get("Health", {}).get("Status") == "healthy",
+            f"{name} が unhealthy",
+        )
+        require(
+            state["HostConfig"]["RestartPolicy"]["Name"] == "unless-stopped",
+            "再起動設定不一致",
+        )
         bindings = state["HostConfig"].get("PortBindings") or {}
         if name == "rsshub":
-            require(bindings == {"1200/tcp": [{"HostIp": "127.0.0.1", "HostPort": "1200"}]}, "実際の公開範囲が不正")
+            require(
+                bindings == {"1200/tcp": [{"HostIp": "127.0.0.1", "HostPort": PORT}]},
+                "実際の公開範囲が不正",
+            )
         else:
             require(not bindings, "Redis の実ポートが公開されている")
         image = json.loads(docker_output("image", "inspect", state["Image"]))[0]
         host_arch = docker_output("info", "--format", "{{.Architecture}}")
-        expected_arch = {"aarch64": "arm64", "x86_64": "amd64"}.get(host_arch, host_arch)
-        require(image["Architecture"] == expected_arch, "ホストとイメージのアーキテクチャが不一致")
+        expected_arch = {"aarch64": "arm64", "x86_64": "amd64"}.get(
+            host_arch, host_arch
+        )
+        require(
+            image["Architecture"] == expected_arch,
+            "ホストとイメージのアーキテクチャが不一致",
+        )
         print(f"{name}: healthy, {image['Architecture']}, 公開設定 OK")
-    with HTTP.open("http://127.0.0.1:1200/healthz", timeout=15) as response:
+    with HTTP.open(BASE_URL + "/healthz", timeout=15) as response:
         require(response.status == 200, "healthz 失敗")
 
 
 def hits():
-    return int(next(line.split(":")[1] for line in redis("INFO", "stats").splitlines()
-                    if line.startswith("keyspace_hits:")))
+    return int(
+        next(
+            line.split(":")[1]
+            for line in redis("INFO", "stats").splitlines()
+            if line.startswith("keyspace_hits:")
+        )
+    )
 
 
 def cache_key(path):
-    parts = [path, "rss", "", "", False, False,
-             "http://127.0.0.1:1200", "", ""]
-    digest = hashlib.sha256(json.dumps(parts, separators=(",", ":")).encode()).hexdigest()
+    parts = [path, "rss", "", "", False, False, BASE_URL, "", ""]
+    digest = hashlib.sha256(
+        json.dumps(parts, separators=(",", ":")).encode()
+    ).hexdigest()
     return "rsshub:koa-redis-cache:" + digest
 
 
@@ -99,7 +132,9 @@ def fetch_feed(url):
         finally:
             error.close()
         rate_limited = b"rate limit" in body or b"ratelimit" in body
-        raise RuntimeError(f"フィード取得失敗: HTTP {error.code}, rate-limit 表記={rate_limited}") from None
+        raise RuntimeError(
+            f"フィード取得失敗: HTTP {error.code}, rate-limit 表記={rate_limited}"
+        ) from None
 
 
 def diagnose():
@@ -112,14 +147,19 @@ def diagnose():
                 continue
             state = json.loads(docker_output("inspect", cid))[0]
             status = state.get("State", {})
-            print(json.dumps({
-                "service": name,
-                "status": status.get("Status"),
-                "health": status.get("Health", {}).get("Status"),
-                "exit_code": status.get("ExitCode"),
-                "oom_killed": status.get("OOMKilled"),
-                "restart_count": state.get("RestartCount"),
-            }, ensure_ascii=False))
+            print(
+                json.dumps(
+                    {
+                        "service": name,
+                        "status": status.get("Status"),
+                        "health": status.get("Health", {}).get("Status"),
+                        "exit_code": status.get("ExitCode"),
+                        "oom_killed": status.get("OOMKilled"),
+                        "restart_count": state.get("RestartCount"),
+                    },
+                    ensure_ascii=False,
+                )
+            )
         except (subprocess.CalledProcessError, ValueError, KeyError, IndexError):
             print(f"診断 {name}: 状態の取得失敗（詳細は非表示）")
 
@@ -127,12 +167,16 @@ def diagnose():
 def check_feed(fixture=False, reset=True):
     # 個人の収集対象を指定させず、固定の公開サンプルか CI 用ルートだけを使う。
     path = "/ci-fixture/news" if fixture else "/github/issue/DIYgod/RSSHub"
-    url = "http://127.0.0.1:1200" + path
+    url = BASE_URL + path
     key = cache_key(path)
     if reset:
         # 残り TTL が短い既存キャッシュの自然失効を検証失敗にしない。
-        redis("DEL", key, "rsshub:cacheTtl:" + key,
-              key.replace("rsshub:koa-redis-cache:", "rsshub:path-requested:"))
+        redis(
+            "DEL",
+            key,
+            "rsshub:cacheTtl:" + key,
+            key.replace("rsshub:koa-redis-cache:", "rsshub:path-requested:"),
+        )
     bodies = []
     before = hits()
     for index in range(2):
@@ -142,14 +186,21 @@ def check_feed(fixture=False, reset=True):
         root = ET.fromstring(body)
         items = root.findall("./channel/item")
         require(bool(items), "記事が空")
-        require(all(item.findtext("title") and item.findtext("link") for item in items),
-                "記事のタイトル・リンクが不足")
-        require(any(item.findtext("description") for item in items), "本文を持つ記事がない")
+        require(
+            all(item.findtext("title") and item.findtext("link") for item in items),
+            "記事のタイトル・リンクが不足",
+        )
+        require(
+            any(item.findtext("description") for item in items), "本文を持つ記事がない"
+        )
         if fixture:
-            require(len(items) == 1 and items[0].findtext("title") == "CI 検証記事"
-                    and items[0].findtext("link") == "https://example.com/ci-item"
-                    and "検証専用の記事本文" in items[0].findtext("description", ""),
-                    "CI 固定入力と RSSHub の出力が不一致")
+            require(
+                len(items) == 1
+                and items[0].findtext("title") == "CI 検証記事"
+                and items[0].findtext("link") == "https://example.com/ci-item"
+                and "検証専用の記事本文" in items[0].findtext("description", ""),
+                "CI 固定入力と RSSHub の出力が不一致",
+            )
         bodies.append(body)
         if len(bodies) == 1:
             first_ttl = int(redis("TTL", key))
@@ -158,8 +209,13 @@ def check_feed(fixture=False, reset=True):
     require(bodies[0] == bodies[1], "キャッシュ応答が不一致")
     require(hits() > before, "Redis のヒットが増えていない")
     require(int(redis("EXISTS", key)) == 1, "フィードのキャッシュキーがない")
-    require(0 < int(redis("TTL", key)) < first_ttl <= 300, "キャッシュ TTL が更新されたか範囲外")
-    print(f"{'CI 固定入力' if fixture else '公開フィード'}: XML・記事 {len(items)} 件・同一応答・RSSHub HIT・Redis ヒット・TTL OK")
+    require(
+        0 < int(redis("TTL", key)) < first_ttl <= 300,
+        "キャッシュ TTL が更新されたか範囲外",
+    )
+    print(
+        f"{'CI 固定入力' if fixture else '公開フィード'}: XML・記事 {len(items)} 件・同一応答・RSSHub HIT・Redis ヒット・TTL OK"
+    )
 
 
 def main():

@@ -5,14 +5,14 @@ RSSHub と Redis を専用の Docker Compose プロジェクト `rsshub-local` �
 
 ## 前提と起動
 
-Docker Compose、Python 3、mise が必要です。Node.js と markdownlint-cli2 は `mise.toml` で版を指定しています。
+Docker Compose、Python 3、mise が必要です。Node.js・Go・lefthook・Ruff・actionlint は mise、文書検査ツールは npm の lockfile で版を指定しています。
 Mac では OrbStack を起動して `docker context show` が `orbstack` であることを確認してください。
 1200 番ポートと同名の Compose プロジェクトをほかで使っていないことも確認します。
 
 ```sh
 mise trust
-mise install
-mise run lint
+mise run bootstrap
+mise run check
 mise run up
 mise run status
 mise run verify
@@ -61,13 +61,42 @@ HTTP エラー時はステータスと rate-limit 表記の有無だけを報告
 検証スクリプトが起動する Docker 子プロセスの stderr も捕捉し、生出力を表示せずにコマンドの失敗を判定します。
 
 ```sh
-COMPOSE_FILE=compose.yaml:compose.ci.yaml docker compose up -d --wait --wait-timeout 120
-COMPOSE_FILE=compose.yaml:compose.ci.yaml python3 scripts/verify.py --fixture --restart
-COMPOSE_FILE=compose.yaml:compose.ci.yaml docker compose down --volumes
+mise run verify:ci
 ```
 
-上記は別プロジェクト `rsshub-ci` を使いますが、公開ポートは同じ 1200 番です。
-ローカルで CI 構成を再現する場合は、先に `mise run down` で通常構成を停止し、終了後に `mise run up` で復帰してください。
+`verify:ci` は専用プロジェクト `rsshub-ci` を 127.0.0.1:1201 で起動し、再起動まで検証してボリュームごと撤去します。
+同名の検証コンテナ・ボリューム・ネットワークが既にある場合は中止します。通常構成やほかのサービスを停止しません。
+通常構成の公開ポートを変える場合も、`RSSHUB_PORT` に設定すれば検証が同じポートを使います。
+
+## 開発標準
+
+[dev-standards v0.4.56](https://github.com/tqer39/dev-standards/releases/tag/v0.4.56) を
+公式の `adopt --profile mise-project` と `plan`・`apply` で導入しています。
+採用版と生成物は `.standards/lock.json` と `.standards/state.json` で照合します。
+生成物は直接編集せず、タスクと道具の正本 `.standards/mise.project.toml` を変更して再生成します。
+言語と検証範囲の判断は [選定記録](docs/decisions/0001-language.md) に記録しています。
+
+```sh
+mise run bootstrap
+mise run check
+mise run standards:verify
+mise run security:actions
+mise run security:secrets
+mise run verify:ci
+mise run standards:plan -- --output .standards/plans/change.json
+# 計画を確認してから反映する。
+mise exec -- dev-standards apply --plan .standards/plans/change.json
+```
+
+計画に差分がある場合の終了コード 1 は正常です。内容を確認して `apply` へ進みます。
+
+`bootstrap` は固定した依存と lefthook を導入します。既存フックを強制上書きしません。
+`check` は設定の整合性、lint、整形、単体テスト、構文検査を行います。
+lefthook でも同じ lint と整形検査を実行します。文書は markdownlint・textlint・cspell で検査し、読みやすさを推敲します。
+依存の取得元は npm 公式に限定し、インストールスクリプトを無効にして、公開直後の版を避けます。
+`package.json` の overrides は文書ツールの推移的依存にある既知の脆弱性を修正するための指定です。
+CI の必須チェック `workflow-result` は標準検査と実 RSSHub・Redis・再起動検証の成功を必要とします。
+保護ルールは変更しません。自動マージやホストの自律保守への登録はこの導入では行いません。
 
 ## X（旧 Twitter）
 

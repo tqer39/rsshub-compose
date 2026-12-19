@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+compose.override.*
+*.local.*
+secrets/
+artifacts/
+__pycache__/
+.DS_Store
+
+# 共通設定の正本だけを例外とし、個人設定の除外は保持する。
+!.standards/agents.local.md
+!.standards/hooks.local.json
