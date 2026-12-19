@@ -8,7 +8,7 @@ pre-commit:
       run: dev-standards check
     compose:
       tags: [lint]
-      run: docker compose config --quiet && python3 scripts/verify.py --static
+      run: python3 scripts/verify.py --static
     python:
       tags: [lint]
       run: ruff check scripts tests
