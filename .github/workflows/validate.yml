@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   validate:
+    name: workflow-result
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
