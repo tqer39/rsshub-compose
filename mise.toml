@@ -20,7 +20,7 @@ run = "docker compose logs --tail 100"
 
 [tasks.lint]
 description = "設定・Python 構文・Markdown を検証する"
-run = ["docker compose config --quiet", "python3 scripts/verify.py --static", "markdownlint-cli2 README.md"]
+run = ["docker compose config --quiet", "python3 scripts/verify.py --static", "python3 -m unittest discover -s tests -v", "node --check tests/fixtures/routes/ci-fixture.mjs", "markdownlint-cli2 README.md"]
 
 [tasks.verify]
 description = "公開フィード・キャッシュ・公開範囲を検証する"

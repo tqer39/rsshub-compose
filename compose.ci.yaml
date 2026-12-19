@@ -1,0 +1,8 @@
+name: rsshub-ci
+
+services:
+  rsshub:
+    environment:
+      USER_ROUTES_PATH: /app/ci-routes
+    volumes:
+      - ./tests/fixtures/routes:/app/ci-routes:ro

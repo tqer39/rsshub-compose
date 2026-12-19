@@ -41,13 +41,33 @@ LAN からの接続はこの Mac のネットワークアドレスでも拒否�
 
 ## 検証内容
 
-`mise run lint` は Compose の構文と安全条件、Python 構文、Markdown を検証します。
+`mise run lint` は Compose の構文と安全条件、Python の回帰テスト、CI 固定入力の JavaScript 構文、Markdown を検証します。
 `mise run verify` は稼働中コンテナの health、再起動ポリシー、実ポート設定を検査します。
 公開サンプル `/github/issue/DIYgod/RSSHub` を 2 回取得し、XML、記事のタイトル・リンク・本文、応答一致、Redis ヒット増加、対応キーの TTL を確認します。
-対応キーの TTL が 2 回目に更新されず減少することも確認します。
-`mise run verify-restart` は同じ確認を再起動の前後に行います。
+計測前にこの公開サンプルのキャッシュキーだけを削除し、自然な期限切れとの競合を避けます。
+対応キーの TTL が 2 回目に更新されず減少し、RSSHub が `RSSHub-Cache-Status: HIT` を返すことも確認します。
+`mise run verify-restart` は再起動後、キャッシュを削除せず最初のリクエストから HIT になることを検査します。
 公開フィードに依存するため、外部ネットワーク障害や GitHub の匿名 API 制限では失敗します。
 応答本文・キャッシュ値・個人の収集対象はファイルへ保存しません。
+
+CI は `compose.ci.yaml` を重ね、公式の `USER_ROUTES_PATH` で検証専用の記事を実 RSSHub に読み込ませます。
+GitHub API の匿名アクセス制限など、外部サービスの状態を CI の合否条件に含めません。
+RSSHub による XML と記事の生成、Redis キャッシュ、再起動後のキャッシュ保持は CI でも検証します。
+固定入力は `tests/fixtures/routes/ci-fixture.mjs` にあり、ハンドラーが再実行されると本文が変わるため、キャッシュが無効なら検証が失敗します。
+通常起動ではこのルートを読み込まず、Mac の `verify` と `verify-restart` は引き続き実際の公開フィードを使います。
+HTTP エラー時はステータスと rate-limit 表記の有無だけを報告し、応答本文・任意のヘッダー・URL を診断に出しません。
+検証段階を逐次表示し、CI の失敗時は撤去前に `--diagnose` でサービスの状態・health・終了コード・OOM・再起動回数だけを出します。
+環境変数・ラベル・healthcheck の生ログは診断に含めません。
+検証スクリプトが起動する Docker 子プロセスの stderr も捕捉し、生出力を表示せずにコマンドの失敗を判定します。
+
+```sh
+COMPOSE_FILE=compose.yaml:compose.ci.yaml docker compose up -d --wait --wait-timeout 120
+COMPOSE_FILE=compose.yaml:compose.ci.yaml python3 scripts/verify.py --fixture --restart
+COMPOSE_FILE=compose.yaml:compose.ci.yaml docker compose down --volumes
+```
+
+上記は別プロジェクト `rsshub-ci` を使いますが、公開ポートは同じ 1200 番です。
+ローカルで CI 構成を再現する場合は、先に `mise run down` で通常構成を停止し、終了後に `mise run up` で復帰してください。
 
 ## X（旧 Twitter）
 

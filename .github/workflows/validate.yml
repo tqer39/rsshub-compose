@@ -12,6 +12,8 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      COMPOSE_FILE: compose.yaml:compose.ci.yaml
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -21,11 +23,16 @@ jobs:
         run: |
           docker compose config --quiet
           python3 scripts/verify.py --static
+          python3 -m unittest discover -s tests -v
+          node --check tests/fixtures/routes/ci-fixture.mjs
           npx --yes markdownlint-cli2@0.24.2 README.md
-      - name: 起動と再起動後の公開フィード・キャッシュ検証
+      - name: 起動と再起動後の固定記事・キャッシュ検証
         run: |
           docker compose up -d --wait --wait-timeout 120
-          python3 scripts/verify.py --restart
+          python3 scripts/verify.py --fixture --restart
+      - name: 失敗時の安全な状態診断
+        if: failure()
+        run: python3 scripts/verify.py --diagnose
       - name: 終了処理
         if: always()
         run: docker compose down --volumes
