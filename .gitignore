@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+compose.override.*
+*.local.*
+secrets/
+artifacts/
+__pycache__/
+.DS_Store

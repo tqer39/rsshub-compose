@@ -1,0 +1,31 @@
+[tools]
+node = "24.24.0"
+"npm:markdownlint-cli2" = "0.24.2"
+
+[tasks.up]
+description = "RSSHub と Redis を起動し正常になるまで待つ"
+run = "docker compose up -d --wait --wait-timeout 120"
+
+[tasks.down]
+description = "このプロジェクトだけ停止する（キャッシュは保持）"
+run = "docker compose down"
+
+[tasks.status]
+description = "稼働状態を確認する"
+run = "docker compose ps"
+
+[tasks.logs]
+description = "直近のログを確認する"
+run = "docker compose logs --tail 100"
+
+[tasks.lint]
+description = "設定・Python 構文・Markdown を検証する"
+run = ["docker compose config --quiet", "python3 scripts/verify.py --static", "python3 -m unittest discover -s tests -v", "node --check tests/fixtures/routes/ci-fixture.mjs", "markdownlint-cli2 README.md"]
+
+[tasks.verify]
+description = "公開フィード・キャッシュ・公開範囲を検証する"
+run = "python3 scripts/verify.py"
+
+[tasks.verify-restart]
+description = "このプロジェクトだけ再起動し再検証する"
+run = "python3 scripts/verify.py --restart"
