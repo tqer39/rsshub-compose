@@ -46,6 +46,9 @@ def diagnose(text):
     return "未分類（詳細は非表示）"
 
 
+COMPOSE = ["docker", "compose", "-f", "compose.yaml", "-f", "compose.x.yaml"]
+
+
 def run(step, args, env=None):
     try:
         result = subprocess.run(
@@ -89,23 +92,23 @@ def up():
         ["op", "read", "--no-newline", OP_REFERENCE],
         {**base, "OP_SERVICE_ACCOUNT_TOKEN": service_account},
     )
-    run(
-        "RSSHub の起動",
-        [
-            "docker",
-            "compose",
-            "-f",
-            "compose.yaml",
-            "-f",
-            "compose.x.yaml",
-            "up",
-            "-d",
-            "--wait",
-            "--wait-timeout",
-            "120",
-        ],
-        {**base, "TWITTER_AUTH_TOKEN": token},
-    )
+    try:
+        run(
+            "RSSHub の起動",
+            [*COMPOSE, "up", "-d", "--wait", "--wait-timeout", "120"],
+            {**base, "TWITTER_AUTH_TOKEN": token},
+        )
+    except (RuntimeError, KeyboardInterrupt) as error:
+        # 失敗したコンテナの設定にもトークンが残るため、コンテナごと撤去する。
+        reason = str(error) or "RSSHub の起動: 中断"
+        try:
+            run("後片付け", [*COMPOSE, "down"], base)
+        except RuntimeError as cleanup:
+            raise RuntimeError(
+                f"{reason}。{cleanup}。トークンを持つコンテナが残っている可能性がある。"
+                "mise run down を実行すること"
+            ) from None
+        raise RuntimeError(f"{reason}。コンテナは撤去済み") from None
     print("X の認証付き起動: OK")
 
 

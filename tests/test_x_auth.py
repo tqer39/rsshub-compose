@@ -19,16 +19,19 @@ TOKEN = "FAKE_X_VALUE_MARKER"
 
 
 class XAuthTests(unittest.TestCase):
-    def run_up(self, fail_at=None, empty_at=None):
+    def run_up(self, fail_at=None, empty_at=None, interrupt=False, down_fails=False):
         calls = []
 
         def run(args, **kwargs):
             name = Path(args[0]).name
             calls.append((name, args, kwargs))
+            if interrupt and "up" in args:
+                raise KeyboardInterrupt
+            failed = name == fail_at and ("down" not in args or down_fails)
             output = {"security": ACCOUNT + "\n", "op": TOKEN}.get(name, "")
             return subprocess.CompletedProcess(
                 args,
-                17 if name == fail_at else 0,
+                17 if failed else 0,
                 "" if name == empty_at else output,
                 TOKEN + ACCOUNT,
             )
@@ -53,6 +56,7 @@ class XAuthTests(unittest.TestCase):
             self.assertNotIn("OP_CONNECT_TOKEN", kwargs["env"])
         self.assertNotIn(TOKEN, output.getvalue())
         self.assertNotIn(ACCOUNT, output.getvalue())
+        self.output = output.getvalue()
         return code, calls
 
     def test_each_secret_reaches_only_the_process_that_needs_it(self):
@@ -75,36 +79,47 @@ class XAuthTests(unittest.TestCase):
                 code, calls = self.run_up(**options)
                 self.assertEqual(code, 1)
                 self.assertNotIn("docker", [call[0] for call in calls])
-        self.assertEqual(self.run_up(fail_at="docker")[0], 1)
 
-    def test_compose_overlay_disables_redis_persistence(self):
+    def test_failed_or_interrupted_start_removes_containers_without_token(self):
+        for options, message in (
+            ({"fail_at": "docker"}, "コンテナは撤去済み"),
+            ({"interrupt": True}, "コンテナは撤去済み"),
+            ({"fail_at": "docker", "down_fails": True}, "mise run down"),
+        ):
+            with self.subTest(options=options):
+                code, calls = self.run_up(**options)
+                self.assertEqual(code, 1)
+                self.assertIn(message, self.output)
+                _, args, kwargs = calls[-1]
+                # 通常構成のキャッシュを消さないよう、ボリュームは残す。
+                self.assertEqual(args, [*x_auth.COMPOSE, "down"])
+                self.assertNotIn("TWITTER_AUTH_TOKEN", kwargs["env"])
+
+    def test_compose_overlay_keeps_redis_in_memory_and_unreachable(self):
         result = subprocess.run(
-            [
-                "docker",
-                "compose",
-                "-f",
-                "compose.yaml",
-                "-f",
-                "compose.x.yaml",
-                "config",
-                "--format",
-                "json",
-            ],
+            [*x_auth.COMPOSE, "config", "--format", "json"],
             cwd=ROOT,
             env={**x_auth.os.environ, "TWITTER_AUTH_TOKEN": "fake"},
             capture_output=True,
             text=True,
             check=True,
         )
-        services = json.loads(result.stdout)["services"]
-        self.assertEqual(
-            services["rsshub"]["environment"]["TWITTER_AUTH_TOKEN"], "fake"
-        )
-        self.assertEqual(services["rsshub"]["ports"][0]["host_ip"], "127.0.0.1")
-        redis = services["redis"]
-        self.assertFalse(redis.get("volumes"))
+        config = json.loads(result.stdout)
+        rsshub, redis = config["services"]["rsshub"], config["services"]["redis"]
+        self.assertEqual(rsshub["environment"]["TWITTER_AUTH_TOKEN"], "fake")
+        self.assertEqual(rsshub["ports"][0]["host_ip"], "127.0.0.1")
+        command = redis["command"]
+        options = dict(zip(command[1::2], command[2::2], strict=True))
+        self.assertEqual(options["--save"], "")
+        self.assertEqual(options["--appendonly"], "no")
+        self.assertEqual(options["--bind"], "127.0.0.1")
+        self.assertEqual(options["--unixsocket"], rsshub["environment"]["REDIS_URL"])
         self.assertEqual(redis["tmpfs"], ["/data"])
-        self.assertEqual(redis["command"][1:5], ["--save", "", "--appendonly", "no"])
+        # 永続化用のボリュームは付けず、共有するのは tmpfs のソケットだけにする。
+        self.assertEqual([v["source"] for v in redis["volumes"]], ["redis-socket"])
+        self.assertEqual(
+            config["volumes"]["redis-socket"]["driver_opts"]["type"], "tmpfs"
+        )
 
     def test_feed_reports_only_count_and_latest_date(self):
         body = (
