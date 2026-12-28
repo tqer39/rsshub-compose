@@ -1,0 +1,41 @@
+# X の認証付き起動だけで重ねる。値は scripts/x_auth.py が実行時の環境変数で渡す。
+services:
+  rsshub:
+    environment:
+      # 値を書かず、起動元の環境変数をそのまま引き継ぐ。
+      TWITTER_AUTH_TOKEN:
+      # debug では X の応答がログに残るため固定する。
+      LOGGER_LEVEL: info
+      REDIS_URL: /run/rsshub-redis/redis.sock
+    volumes: ["redis-socket:/run/rsshub-redis"]
+
+  redis:
+    # RSSHub は認証トークンを Redis のキー名に使うため、ディスクへ書かせない。
+    # OrbStack では別ネットワークのコンテナからも IP やドメインで届くため、TCP はコンテナ内の
+    # 127.0.0.1（healthcheck と検証用）に限り、RSSHub とは Unix ソケットでつなぐ。
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --bind
+      - 127.0.0.1
+      - --unixsocket
+      - /run/rsshub-redis/redis.sock
+      - --unixsocketperm
+      - "777"
+    volumes: !override ["redis-socket:/run/rsshub-redis"]
+    tmpfs: ["/data"]
+
+volumes:
+  redis-socket:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      # Redis は root 以外で動くため、ソケットを作れるようにする。
+      o: mode=1777

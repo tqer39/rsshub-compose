@@ -10,6 +10,10 @@ actionlint = "1.7.12"
 description = "RSSHub と Redis を起動し正常になるまで待つ"
 run = "docker compose up -d --wait --wait-timeout 120"
 
+[tasks."up:x"]
+description = "X の認証付きで起動する（値は 1Password から実行時だけ読む）"
+run = "python3 scripts/x_auth.py up"
+
 [tasks.down]
 description = "このプロジェクトだけ停止する（キャッシュは保持）"
 run = "docker compose down"
@@ -51,6 +55,10 @@ run = "python3 scripts/verify.py"
 [tasks.verify-restart]
 description = "このプロジェクトだけ再起動し再検証する"
 run = "python3 scripts/verify.py --restart"
+
+[tasks."verify:x"]
+description = "X の公開アカウント 1 件を 1 回だけ取得し、件数と最新日時を確認する"
+run = "python3 scripts/x_auth.py verify"
 
 [tasks."security:actions"]
 tools = { "aqua:zizmorcore/zizmor" = "1.32.0" }
