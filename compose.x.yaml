@@ -1,0 +1,14 @@
+# X の認証付き起動だけで重ねる。値は scripts/x_auth.py が実行時の環境変数で渡す。
+services:
+  rsshub:
+    environment:
+      # 値を書かず、起動元の環境変数をそのまま引き継ぐ。
+      TWITTER_AUTH_TOKEN:
+      # debug では X の応答がログに残るため固定する。
+      LOGGER_LEVEL: info
+
+  redis:
+    # RSSHub は認証トークンを Redis のキー名に使うため、ディスクへ書かせない。
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes: !reset []
+    tmpfs: ["/data"]
