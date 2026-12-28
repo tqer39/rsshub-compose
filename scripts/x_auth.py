@@ -15,17 +15,35 @@ from verify import BASE_URL, HTTP, ROOT
 OP_REFERENCE = "op://rsshub-secrets/TWITTER_AUTH_TOKEN/credential"
 # count は未ログインの公開ページでは使えないため、必ず認証経路を通る。
 FEED_PATH = "/twitter/user/NASA/count=20"
-# 応答本文は転記せず、固定版 RSSHub の既知のエラー表記だけを報告する。
-KNOWN_ERRORS = re.compile(
-    r"Twitter API error: \d{3}"
-    r"|Twitter API error \([\w, ]{1,60}\)"
-    r"|Twitter API user lookup failed(?: \(codes?: [\d, ]{1,60}\))?"
-    r"|Twitter API rate limit exceeded"
-    r"|Twitter API returned [a-z ]{1,60}"
-    r"|Twitter authentication cookie is not valid"
-    r"|No valid Twitter token found"
-    r"|Twitter API is not configured"
+# 応答本文の一部も転記しない。固定版 RSSHub の既知の表記を、固定の診断文に置き換える。
+# 上から順に照合するため、対処が変わる認証・制限のエラーを先に置く。
+DIAGNOSES = (
+    (r"Twitter API error: 401(?!\d)", "X が認証を拒否（401）"),
+    (r"Twitter API error: 403(?!\d)", "X がアクセスを拒否（403）"),
+    (
+        # 32 は認証失敗、64 は凍結、326 はロック。
+        r"Twitter API (?:error|user lookup failed) "
+        r"\((?:codes?: )?(?:\d+, )*(?:32|64|326)(?:, \d+)*\)",
+        "X の認証エラーかアカウントの制限",
+    ),
+    (r"Twitter authentication cookie is not valid", "X の認証 Cookie が無効"),
+    (r"No valid Twitter token found", "使える X の認証情報がない"),
+    (r"Twitter API is not configured", "X の認証情報が未設定"),
+    (
+        r"Twitter API error: 429(?!\d)|Twitter API rate limit exceeded",
+        "X の取得回数の制限",
+    ),
+    (r"Twitter API user lookup failed", "X のユーザー情報の取得エラー"),
+    (r"Twitter API returned", "X の応答が不完全"),
+    (r"Twitter API error", "X API のその他のエラー"),
 )
+
+
+def diagnose(text):
+    for pattern, message in DIAGNOSES:
+        if re.search(pattern, text):
+            return message
+    return "未分類（詳細は非表示）"
 
 
 def run(step, args, env=None):
@@ -99,10 +117,8 @@ def verify_feed():
     except urllib.error.HTTPError as error:
         with error:
             text = error.read(1024 * 1024).decode("utf-8", "replace")
-        known = KNOWN_ERRORS.search(text)
         raise RuntimeError(
-            f"X のフィード取得失敗: HTTP {error.code}, "
-            f"{known.group() if known else '未分類（詳細は非表示）'}"
+            f"X のフィード取得失敗: HTTP {error.code}, {diagnose(text)}"
         ) from None
     items = ET.fromstring(body).findall("./channel/item")
     dates = [parsedate_to_datetime(d) for i in items if (d := i.findtext("pubDate"))]

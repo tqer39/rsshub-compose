@@ -124,23 +124,46 @@ class XAuthTests(unittest.TestCase):
             "X のフィード: 2 件、最新投稿 2026-12-02T00:00:00+00:00",
         )
 
-    def test_feed_failure_is_classified_once_without_body(self):
+    def test_feed_failure_prints_only_fixed_diagnosis_once(self):
         for text, expected in (
-            ("<p>Error: Twitter API error: 403</p>" + TOKEN, "Twitter API error: 403"),
-            (TOKEN, "未分類"),
+            ("Twitter API error: 401", "X が認証を拒否（401）"),
+            (f"Twitter API error: 403 {TOKEN}", "X がアクセスを拒否（403）"),
+            ("Twitter API error: 429", "X の取得回数の制限"),
+            (f"Twitter API error ({TOKEN})", "X API のその他のエラー"),
+            ("Twitter API error (88, 326)", "X の認証エラーかアカウントの制限"),
+            (
+                "Twitter API user lookup failed (codes: 64)",
+                "X の認証エラーかアカウントの制限",
+            ),
+            (
+                "Twitter API user lookup failed (code: 987654321)",
+                "X のユーザー情報の取得エラー",
+            ),
+            (f"Twitter API returned {TOKEN}", "X の応答が不完全"),
+            ("Twitter API returned fakevaluemarker", "X の応答が不完全"),
+            (TOKEN, "未分類（詳細は非表示）"),
         ):
             error = urllib.error.HTTPError(
                 "http://example.com", 503, "", {}, io.BytesIO(text.encode())
             )
+            stdout, stderr = io.StringIO(), io.StringIO()
             with (
-                self.subTest(expected=expected),
+                self.subTest(text=text),
                 patch.object(x_auth.HTTP, "open", side_effect=error) as opened,
-                self.assertRaises(RuntimeError) as raised,
+                patch.object(sys, "argv", ["x_auth.py", "verify"]),
+                contextlib.redirect_stdout(stdout),
+                contextlib.redirect_stderr(stderr),
             ):
-                x_auth.verify_feed()
-            self.assertIn(expected, str(raised.exception))
-            self.assertNotIn(TOKEN, str(raised.exception))
-            self.assertEqual(opened.call_count, 1)
+                with self.assertRaises(SystemExit) as raised:
+                    x_auth.main()
+                self.assertEqual(raised.exception.code, 1)
+                self.assertEqual(stdout.getvalue(), "")
+                # 全文一致で、本文由来の値が混ざらないことまで検査する。
+                self.assertEqual(
+                    stderr.getvalue(),
+                    f"X のフィード取得失敗: HTTP 503, {expected}\n",
+                )
+                self.assertEqual(opened.call_count, 1)
 
 
 if __name__ == "__main__":
