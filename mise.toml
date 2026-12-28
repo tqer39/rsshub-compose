@@ -1,7 +1,7 @@
 [tools]
 node = "26.15.1"
 go = "1.27.5"
-"go:github.com/tqer39/dev-standards/cmd/dev-standards" = "0.4.57"
+"go:github.com/tqer39/dev-standards/cmd/dev-standards" = "0.4.58"
 lefthook = "2.3.2"
 ruff = "0.17.6"
 actionlint = "1.7.12"

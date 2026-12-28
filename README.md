@@ -70,7 +70,7 @@ mise run verify:ci
 
 ## 開発標準
 
-[dev-standards v0.4.57](https://github.com/tqer39/dev-standards/releases/tag/v0.4.57) を
+[dev-standards v0.4.58](https://github.com/tqer39/dev-standards/releases/tag/v0.4.58) を
 公式の `adopt --profile mise-project` と `plan`・`apply` で導入しています。
 採用版と生成物は `.standards/lock.json` と `.standards/state.json` で照合します。
 生成物は直接編集せず、タスクと道具の正本 `.standards/mise.project.toml` を変更して再生成します。

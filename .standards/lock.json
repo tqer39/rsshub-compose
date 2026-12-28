@@ -1,9 +1,9 @@
 {
-  "projectToolsSha256": "d8d3ae541e28d6007ce9ea2e396fd02cb9fcd6a5be7eeba1bf41810744f7a362",
+  "projectToolsSha256": "db09b0e2b9d5c91270199f492c3fd0a9ae1a39684aba75d444d36198a132d9ad",
   "schemaVersion": 1,
   "repository": "tqer39/dev-standards",
-  "version": "0.4.57",
-  "bundleSha256": "de33c9fd28d100d377f8ccaf9c3cca0203abf1cb3aecce78fe34583ad7f6c4ef",
+  "version": "0.4.58",
+  "bundleSha256": "b9a7132f43dd7ad94372bc24d8faa6ebcfeba98cebec9f572018e1c5214039cb",
   "gitignoreSha256": "6615fd712894a7c41049576bebaf0663e228013ad0e08a0239438a88df6f4b08",
   "gitignoreUrl": "https://www.toptal.com/developers/gitignore/api/node,linux,macos,windows",
   "goVersion": "1.27.5"
